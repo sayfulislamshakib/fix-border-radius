@@ -23,8 +23,7 @@
       padding: 16px;
       display: flex;
       flex-direction: column;
-      height: auto;
-      min-height: 100%;
+      height: 100vh;
       box-sizing: border-box;
       overflow: hidden;
     }
@@ -367,6 +366,8 @@
 
   <div id="content" class="pairs-list"></div>
 
+  <footer id="footer" class="actions-group" style="display: none; margin-top: 12px; flex-shrink: 0;"></footer>
+
   <script>
     const CORNERS = [
       { key: 'topLeft', name: 'Top-Left', cls: 'tl' },
@@ -416,6 +417,7 @@
 
     function renderPairs(pairs, hasSelection) {
       const content = document.getElementById('content');
+      const footer = document.getElementById('footer');
 
       if (!hasSelection) {
         content.innerHTML = `
@@ -427,6 +429,7 @@
             <p class="empty-title">Select Nested Layers</p>
             <p class="empty-desc">Select a frame containing nested child layers (like Frames or Rectangles) to inspect and sync their corner radiuses.</p>
           </div>`;
+        footer.style.display = 'none';
         return;
       }
 
@@ -441,6 +444,7 @@
             <p class="empty-title" style="color: var(--accent-amber);">No Nested Radii Found</p>
             <p class="empty-desc">Ensure both the parent container and its nested child layers support corner radiuses.</p>
           </div>`;
+        footer.style.display = 'none';
         return;
       }
 
@@ -491,10 +495,6 @@
 
         html += `
             </div>
-            <div class="actions-group">
-              <button class="btn-primary" onclick="fixOuter(${index})">${SVG_BTN} Fix Outer</button>
-              <button class="btn-secondary" onclick="fixInner(${index})">${SVG_BTN} Fix Inner</button>
-            </div>
           </div>`;
       });
 
@@ -514,47 +514,59 @@
         });
         return { parentId: pair.parent.id, childId: pair.child.id, calc };
       });
+
+      // Show footer and render buttons
+      footer.style.display = 'grid';
+      const suffix = pairs.length > 1 ? ' All' : '';
+      footer.innerHTML = `
+        <button class="btn-primary" onclick="fixAllOuter()">${SVG_BTN} Fix${suffix} Outer</button>
+        <button class="btn-secondary" onclick="fixAllInner()">${SVG_BTN} Fix${suffix} Inner</button>
+      `;
     }
 
     function updateWindowHeight() {
       setTimeout(() => {
         const headerH = document.querySelector('header')?.offsetHeight || 30;
+        const footer = document.getElementById('footer');
+        const footerH = footer && footer.style.display !== 'none' ? footer.offsetHeight : 0;
         const contentH = document.getElementById('content')?.scrollHeight || 100;
-        const height = Math.max(250, Math.min(450, headerH + 12 + contentH + 32));
+        const height = Math.max(250, Math.min(450, headerH + 12 + contentH + (footerH ? 12 + footerH : 0) + 32));
         parent.postMessage({ pluginMessage: { type: 'resize', width: 360, height } }, '*');
       }, 50);
     }
 
-    function fixOuter(i) {
-      const p = window._pairs[i];
+    function fixAllOuter() {
+      if (!window._pairs) return;
+      const updates = window._pairs.map(p => ({
+        id: p.parentId,
+        radii: {
+          topLeft: p.calc.topLeft.expectedOuter,
+          topRight: p.calc.topRight.expectedOuter,
+          bottomLeft: p.calc.bottomLeft.expectedOuter,
+          bottomRight: p.calc.bottomRight.expectedOuter
+        }
+      }));
       parent.postMessage({
         pluginMessage: {
-          type: 'apply-radii', updates: [{
-            id: p.parentId,
-            radii: {
-              topLeft: p.calc.topLeft.expectedOuter,
-              topRight: p.calc.topRight.expectedOuter,
-              bottomLeft: p.calc.bottomLeft.expectedOuter,
-              bottomRight: p.calc.bottomRight.expectedOuter
-            }
-          }]
+          type: 'apply-radii', updates
         }
       }, '*');
     }
 
-    function fixInner(i) {
-      const p = window._pairs[i];
+    function fixAllInner() {
+      if (!window._pairs) return;
+      const updates = window._pairs.map(p => ({
+        id: p.childId,
+        radii: {
+          topLeft: p.calc.topLeft.expectedInner,
+          topRight: p.calc.topRight.expectedInner,
+          bottomLeft: p.calc.bottomLeft.expectedInner,
+          bottomRight: p.calc.bottomRight.expectedInner
+        }
+      }));
       parent.postMessage({
         pluginMessage: {
-          type: 'apply-radii', updates: [{
-            id: p.childId,
-            radii: {
-              topLeft: p.calc.topLeft.expectedInner,
-              topRight: p.calc.topRight.expectedInner,
-              bottomLeft: p.calc.bottomLeft.expectedInner,
-              bottomRight: p.calc.bottomRight.expectedInner
-            }
-          }]
+          type: 'apply-radii', updates
         }
       }, '*');
     }
